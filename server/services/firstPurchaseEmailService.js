@@ -5,11 +5,19 @@ const admin = require("../firebaseAdmin");
 const { sendEmail } = require("./emailService");
 const { generateFirstPurchaseEmail } = require("./emailTemplates");
 
+function requireQueryString(value, label) {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`${label} must be a string`);
+  }
+  return value;
+}
+
 /**
  * Resolve the user's email from UserProfile or Firebase.
  * Returns { email, displayName } or { email: null, displayName: null } on failure.
  */
 async function resolveUserEmail(userId, existingProfile = null) {
+  const safeUserId = requireQueryString(userId, "userId");
   try {
     // Try to use profile email if available
     if (existingProfile?.email) {
@@ -20,7 +28,7 @@ async function resolveUserEmail(userId, existingProfile = null) {
     }
 
     // Try to fetch from Firebase
-    const firebaseUser = await admin.auth().getUser(userId);
+    const firebaseUser = await admin.auth().getUser(safeUserId);
     if (firebaseUser?.email) {
       return {
         email: firebaseUser.email,
@@ -28,10 +36,10 @@ async function resolveUserEmail(userId, existingProfile = null) {
       };
     }
 
-    console.warn(`⚠️  Could not resolve email for user ${userId}`);
+    console.warn("⚠️  Could not resolve email for user %s", userId);
     return { email: null, displayName: null };
   } catch (err) {
-    console.error(`Error resolving email for user ${userId}:`, err.message);
+    console.error("Error resolving email for user %s:", userId, err.message);
     return { email: null, displayName: null };
   }
 }
@@ -41,14 +49,15 @@ async function resolveUserEmail(userId, existingProfile = null) {
  * Returns true if the number of paid orders is exactly 1.
  */
 async function isFirstPaidOrder(userId) {
+  const safeUserId = requireQueryString(userId, "userId");
   try {
     const paidOrderCount = await Order.countDocuments({
-      userId,
+      userId: safeUserId,
       status: "paid",
     });
     return paidOrderCount === 1;
   } catch (err) {
-    console.error(`Error checking first paid order for ${userId}:`, err.message);
+    console.error("Error checking first paid order for %s:", userId, err.message);
     return false;
   }
 }
@@ -65,13 +74,14 @@ async function isFirstPaidOrder(userId) {
  * @returns {Promise<Object>} - { sent: boolean, message: string, error?: string }
  */
 async function sendFirstPurchaseEmail(userId, orderData = {}) {
+  const safeUserId = requireQueryString(userId, "userId");
   try {
     // Fetch user profile
-    let profile = await UserProfile.findOne({ userId });
+    let profile = await UserProfile.findOne({ userId: safeUserId });
 
     // Check if email was already sent
     if (profile?.firstPurchaseEmailSentAt) {
-      console.log(`ℹ️  First-purchase email already sent for user ${userId}`);
+      console.log("ℹ️  First-purchase email already sent for user %s", userId);
       return {
         sent: false,
         message: "Email already sent for this user",
@@ -79,9 +89,9 @@ async function sendFirstPurchaseEmail(userId, orderData = {}) {
     }
 
     // Check if this is really the first paid order
-    const isFirst = await isFirstPaidOrder(userId);
+    const isFirst = await isFirstPaidOrder(safeUserId);
     if (!isFirst) {
-      console.log(`ℹ️  Not the first paid order for user ${userId}; skipping email`);
+      console.log("ℹ️  Not the first paid order for user %s; skipping email", userId);
       return {
         sent: false,
         message: "Not the first paid order",
@@ -89,9 +99,9 @@ async function sendFirstPurchaseEmail(userId, orderData = {}) {
     }
 
     // Resolve user email
-    const { email, displayName } = await resolveUserEmail(userId, profile);
+    const { email, displayName } = await resolveUserEmail(safeUserId, profile);
     if (!email) {
-      console.warn(`⚠️  No email address found for user ${userId}; cannot send welcome email`);
+      console.warn("⚠️  No email address found for user %s; cannot send welcome email", userId);
       return {
         sent: false,
         message: "No email address available",
@@ -115,7 +125,7 @@ async function sendFirstPurchaseEmail(userId, orderData = {}) {
     });
 
     if (!result.success) {
-      console.error(`❌ Failed to send first-purchase email to ${email}:`, result.error);
+      console.error("❌ Failed to send first-purchase email to %s:", email, result.error);
       return {
         sent: false,
         message: "Email send failed",
@@ -125,19 +135,19 @@ async function sendFirstPurchaseEmail(userId, orderData = {}) {
 
     // Update profile with timestamp
     await UserProfile.findOneAndUpdate(
-      { userId },
+      { userId: safeUserId },
       { $set: { firstPurchaseEmailSentAt: new Date() } },
       { upsert: true, returnDocument: 'after' }
     );
 
-    console.log(`✅ First-purchase email sent successfully to ${email} for user ${userId}`);
+    console.log("✅ First-purchase email sent successfully to %s for user %s", email, userId);
     return {
       sent: true,
       message: "Email sent successfully",
       messageId: result.messageId,
     };
   } catch (err) {
-    console.error(`❌ Error in sendFirstPurchaseEmail for ${userId}:`, err.message);
+    console.error("❌ Error in sendFirstPurchaseEmail for %s:", userId, err.message);
     return {
       sent: false,
       message: "Error occurred while sending email",

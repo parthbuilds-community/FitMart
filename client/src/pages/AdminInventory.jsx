@@ -1,6 +1,5 @@
 // src/pages/AdminInventory.jsx
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import AdminNavbar from "../components/AdminNavbar";
 import { getAuthHeaders } from "../utils/getAuthHeaders";
 
@@ -113,7 +112,6 @@ const Modal = ({ open, onClose, children }) => {
 };
 
 export default function AdminInventory() {
-  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -125,11 +123,15 @@ export default function AdminInventory() {
     setLoading(true);
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(`${API_BASE}/products`, { headers });
+      const res = await fetch(`${API_BASE}/products?all=true`, { headers });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to load inventory');
+      }
       const data = await res.json();
-      setProducts(data);
+      setProducts(Array.isArray(data) ? data : []);
       setLoading(false);
-    } catch (err) {
+    } catch {
       setError('Failed to load inventory');
       setLoading(false);
     }

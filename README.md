@@ -5,10 +5,11 @@
 
 ### *Your All-in-One Fitness & Nutrition E-Commerce Platform*
 
-> A full-stack MERN e-commerce application combining premium fitness gear, nutrition products, workout tracking, and seamless payments — built for learning, collaboration, and real-world use.
+> A full-stack MERN e-commerce application combining premium fitness gear, nutrition products, workout tracking, and seamless payments - built for learning, collaboration, and real-world use.
 
 <br/>
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16938/badge)](https://www.bestpractices.dev/projects/16938)
 [![React](https://img.shields.io/badge/React-v19-61DAFB?style=flat-square&logo=react)](https://reactjs.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-v16+-339933?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=flat-square&logo=mongodb)](https://www.mongodb.com/)
@@ -17,8 +18,6 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 [![Gemini AI](https://img.shields.io/badge/Gemini-2.5%20Flash-4285F4?style=flat-square&logo=google)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Active%20Development-orange?style=flat-square)]()
-[![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat-square)](docs/CONTRIBUTING.md)
 
 <br/>
 
@@ -52,6 +51,18 @@
 - [Contributing](#-contributing)
 - [Contributors](#-contributors)
 - [License](#-license)
+
+---
+
+## ⭐ Star History
+
+<div align="center">
+    <a href="https://www.star-history.com/?repos=parthbuilds-community%2Ffitmart&type=timeline&legend=bottom-right">
+        <picture>
+            <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=parthbuilds-community/fitmart&type=timeline&legend=bottom-right" width="540"/>
+        </picture>
+    </a>
+</div>
 
 ---
 
@@ -199,7 +210,6 @@ FitMart/
 │   │   │   ├── CalorieCalculator.jsx  # Daily calorie target calculator
 │   │   │   ├── CartDrawer.jsx     # Slide-in cart panel
 │   │   │   ├── CategoryPillsSkeleton.jsx  # Category pills skeleton loader
-│   │   │   ├── DevAdminLogin.jsx  # Development admin login
 │   │   │   ├── ErrorBoundary.jsx  # Global error boundary
 │   │   │   ├── FitnessCenterDetail.jsx  # Fitness center detail modal
 │   │   │   ├── FitnessChatBot.jsx # Floating AI chatbot (Gemini)
@@ -263,8 +273,8 @@ FitMart/
     │   ├── logger.js              # Colored request/response logger
     │   ├── ownership.js         # Resource ownership middleware
     │   ├── validateRequest.js   # Request validation middleware
-    │   ├── verifyAdmin.js         # Admin UID authorization middleware
-    │   └── verifyFirebaseToken.js # Firebase Bearer token middleware
+    │   ├── requireAdmin.ts      # Admin claim authorization middleware
+    │   └── requireAuth.ts       # Firebase Bearer token middleware
     ├── models/
     │   ├── Bug.js                 # Bug report schema
     │   ├── Cart.js                # Cart schema
@@ -280,7 +290,6 @@ FitMart/
     │   ├── chat.js                # Gemini AI chatbot endpoint
     │   ├── customers.js           # Customer management
     │   ├── dashboard.js           # Admin dashboard data
-    │   ├── devAuth.js             # Development authentication endpoints
     │   ├── exercises.js           # ExerciseDB proxy (RapidAPI)
     │   │   ├── fitnessCenters.js      # Nearby fitness center discovery
     │   ├── github.js              # GitHub integration endpoints
@@ -390,7 +399,7 @@ Admin-specific sticky navbar with range selector buttons (Today / Week / Month),
 
 ### `AdminRoute` / `NonAdminRoute`
 
-React Router route guards using `useAuth` and `VITE_ADMIN_UID` to protect admin and customer routes respectively.
+React Router route guards using `useAuth` and the Firebase custom claim `admin: true` to protect admin and customer routes respectively. See [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md).
 
 ---
 
@@ -440,7 +449,6 @@ VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
 VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 VITE_FIREBASE_APP_ID=your_app_id
 VITE_RAZORPAY_KEY_ID=your_razorpay_key
-VITE_ADMIN_UID=your_firebase_admin_uid
 ```
 
 3. Build and start all services:
@@ -558,17 +566,12 @@ DNS_SERVERS=8.8.8.8,8.8.4.4
 
 
 # =========================================
-# Admin Configuration
+# Admin access
 # =========================================
-ADMIN_UID=your_admin_uid
-SUPER_ADMIN_UID=your_super_admin_uid
-VITE_ADMIN_UID=your_admin_uid
-VITE_SUPER_ADMIN_UID=your_super_admin_uid
-
-# Local development admin (do NOT use production credentials here)
-# Example:
-# DEV_ADMIN_EMAIL=admin@example.com
-# DEV_ADMIN_UID=dev-admin-uid
+# Admin access is a Firebase custom claim (`admin: true`), not a UID or email.
+# Grant it with: npm run admin:claim -- <uid-or-email>
+# Revoke it with: npm run admin:claim -- <uid-or-email> --revoke
+# See docs/ADMIN_ACCESS.md.
 
 
 # =========================================
@@ -680,7 +683,6 @@ See [`docs/FIRST_PURCHASE_EMAIL_SETUP.md`](docs/FIRST_PURCHASE_EMAIL_SETUP.md) f
 ```env
 VITE_API_URL=http://localhost:5000
 VITE_RAZORPAY_KEY_ID=<your_razorpay_key_id>
-VITE_ADMIN_UID=<firebase_uid_of_admin_account>
 
 # Firebase config (from Firebase Console → Project Settings → General)
 VITE_FIREBASE_API_KEY=
@@ -692,7 +694,7 @@ VITE_FIREBASE_APP_ID=
 VITE_FIREBASE_MEASUREMENT_ID=
 ```
 
-> **Setting the Admin UID:** Sign in to Firebase, find your user's UID in the Firebase Console under **Authentication → Users**, and paste it into `VITE_ADMIN_UID`. That account will be redirected to `/admin/dashboard` on login.
+> **Granting admin access:** Sign in to Firebase, find your user's UID in the Firebase Console under **Authentication → Users**, then run `npm run admin:claim -- <uid>` from `server/`. Sign out and back in so the claim appears in your ID token. See [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md).
 
 ---
 
@@ -760,6 +762,7 @@ cd server && npm start
 |--------|----------|------|-------------|
 | `GET` | `/api/products` | — | Paginated product listing with filtering/sorting/search and optional field projection. Supports `page`, `limit`, `category`, `search`, `sort`, `fields`. Use `?all=true` for legacy full-list behavior (avoid in production). See `docs/PRODUCTS_API.md` for full details. |
 | `GET` | `/api/products/:id` | — | Get product by `productId` |
+| `GET` | `/api/products/low-stock` | — | Get products whose available stock is below the low-stock threshold |
 | `POST` | `/api/products` | ✅ Admin | Create a new product (invalidates products cache) |
 | `PUT` | `/api/products/:id` | ✅ Admin | Update product by `productId` (invalidates products cache) |
 | `DELETE` | `/api/products/:id` | ✅ Admin | Delete product by `productId` (invalidates products cache) |
@@ -783,26 +786,32 @@ cd server && npm start
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/api/cart/:userId` | — | Get or create a user's cart |
-| `POST` | `/api/cart/:userId/add` | — | Add item — body: `{ productId, quantity }` |
-| `POST` | `/api/cart/:userId/remove` | — | Remove item — body: `{ productId, quantity }` |
-| `DELETE` | `/api/cart/:userId` | — | Clear cart and release reserved stock |
+| `GET` | `/api/cart/:userId` | ✅ | Get or create a user's cart |
+| `POST` | `/api/cart/:userId/add` | ✅ | Add item — body: `{ productId, quantity }` |
+| `POST` | `/api/cart/:userId/remove` | ✅ | Remove item — body: `{ productId, quantity }` |
+| `DELETE` | `/api/cart/:userId` | ✅ | Clear cart and release reserved stock |
 
 ### 📦 Orders
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/api/orders` | — | Create order — body: `{ userId, items? }` |
-| `GET` | `/api/orders/:userId` | — | List all orders for a user |
+| `POST` | `/api/orders` | ✅ | Create order — body: `{ userId, items? }` |
+| `GET` | `/api/orders/:userId` | ✅ | List all orders owned by the authenticated user |
+
+### 🧾 Quotes
+
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `POST` | `/api/quotes` | ✅ | Create an authoritative checkout quote — body: `{ addressId, idempotencyKey }` |
+| `GET` | `/api/quotes/:quoteId` | ✅ | Retrieve an active, unexpired quote owned by the authenticated user |
 
 ### 💳 Payments
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/api/payment/create-order` | — | Create a Razorpay order |
-| `POST` | `/api/payment/verify-payment` | — | Verify HMAC signature + trigger first-purchase email |
-| `POST` | `/api/payment/clear-cart` | — | Release stock & clear cart — body: `{ userId }` |
-| `POST` | `/api/payment/demo-success` | — | Simulate successful payment (testing only) |
+| `POST` | `/api/payment/create-order` | ✅ | Create a Razorpay order |
+| `POST` | `/api/payment/verify-payment` | ✅ | Verify HMAC signature + trigger first-purchase email |
+| `POST` | `/api/payment/clear-cart` | ✅ | Release stock & clear cart — body: `{ userId }` |
 
 > **Security:** Payment verification uses HMAC-SHA256 on `razorpay_order_id|razorpay_payment_id` with `RAZORPAY_KEY_SECRET`. Never expose this key to the client.
 
@@ -816,16 +825,13 @@ cd server && npm start
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/api/user/login` | — | Register login, sync Firebase email, check welcome discount |
-| `GET` | `/api/user/discount-status/:userId` | — | Get discount eligibility and percent |
-| `POST` | `/api/user/use-discount` | — | Mark welcome discount as used |
-| `POST` | `/api/user/dismiss-banner` | — | Dismiss the welcome banner |
+| `POST` | `/api/user/login` | ✅ | Register login, sync Firebase email, check welcome discount |
+| `GET` | `/api/user/discount-status/:userId` | ✅ | Get discount eligibility and percent |
+| `POST` | `/api/user/use-discount` | ✅ | Mark welcome discount as used |
+| `POST` | `/api/user/dismiss-banner` | ✅ | Dismiss the welcome banner |
 | `GET` | `/api/user/profile/:userId` | ✅ | Get user profile (name, phone, addresses) |
 | `PUT` | `/api/user/profile/:userId` | ✅ | Update user profile |
-| `POST` | `/api/user/profile/:userId/addresses` | ✅ | Add a shipping address |
-| `PUT` | `/api/user/profile/:userId/addresses/:addressId` | ✅ | Update a shipping address |
-| `DELETE` | `/api/user/profile/:userId/addresses/:addressId` | ✅ | Delete a shipping address |
-| `PUT` | `/api/user/profile/:userId/default-address` | ✅ | Set default shipping address |
+| `POST` | `/api/user/upload-photo/:userId` | ✅ | Upload a profile photo |
 
 ### 🏋️ Exercises
 
@@ -848,7 +854,7 @@ Supported `category` values: `chest`, `back`, `shoulders`, `cardio`, `abs`, `arm
 |--------|----------|------|-------------|
 | `POST` | `/api/bugs` | — | Submit a bug report (auth optional; enriches reporter info if token present) |
 | `GET` | `/api/bugs` | ✅ Admin | List all bug reports |
-| `PATCH` | `/api/bugs/:id/status` | ✅ Admin | Update bug status: `open`, `in-progress`, `resolved` |
+| `PATCH` | `/api/bugs/:id` | ✅ Admin | Update bug status — body: `{ status }` |
 
 ### 📊 Admin
 
@@ -863,9 +869,8 @@ Supported `category` values: `chest`, `back`, `shoulders`, `cardio`, `abs`, `arm
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/api/rewards` | — | Get rewards program details and user's rewards points |
-| `POST` | `/api/rewards/earn` | — | Earn rewards points for an action |
-| `POST` | `/api/rewards/redeem` | — | Redeem rewards points for discounts or products |
+| `GET` | `/api/rewards/:userId` | ✅ | Get the user's rewards points, tier, and transactions |
+| `POST` | `/api/rewards/earn` | ✅ | Earn rewards points for a purchase, workout, or milestone |
 
 ### 🔧 Github
 
@@ -877,11 +882,9 @@ Supported `category` values: `chest`, `back`, `shoulders`, `cardio`, `abs`, `arm
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/api/workouts` | — | Get user's workout logs |
-| `POST` | `/api/workouts` | — | Create a new workout log |
-| `GET` | `/api/workouts/:id` | — | Get a specific workout log |
-| `PUT` | `/api/workouts/:id` | ✅ | Update a workout log |
-| `DELETE` | `/api/workouts/:id` | ✅ | Delete a workout log |
+| `GET` | `/api/workouts` | ✅ | Get the authenticated user's workout logs |
+| `POST` | `/api/workouts` | ✅ | Create or update a workout log for a date |
+| `DELETE` | `/api/workouts/:date` | ✅ | Delete a workout log by date |
 
 ---
 
@@ -1077,12 +1080,12 @@ FitMart uses a **luxury refined minimalism** design language — clean, editoria
 
 ## 👑 Admin Panel
 
-The admin panel is accessible only to the account whose Firebase UID matches `VITE_ADMIN_UID`.
+The admin panel is accessible only to accounts that hold the Firebase custom claim `admin: true`.
 
 ### Accessing Admin
 
-1. Set `VITE_ADMIN_UID` in `client/.env` to your Firebase user UID
-2. Sign in with that account — you'll be automatically redirected to `/admin/dashboard`
+1. Run `npm run admin:claim -- <uid-or-email>` from `server/` (see [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md))
+2. Sign out and sign in again with that account — you'll be automatically redirected to `/admin/dashboard`
 
 ### Admin Features
 

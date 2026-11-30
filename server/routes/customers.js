@@ -4,8 +4,8 @@ const router = express.Router();
 const Order = require('../models/Order');
 const UserProfile = require('../models/UserProfile');
 const admin = require('../firebaseAdmin');
-const verifyFirebaseToken = require('../middleware/verifyFirebaseToken');
-const verifyAdmin = require('../middleware/verifyAdmin');
+const { requireAuth } = require('../middleware/requireAuth');
+const { requireAdmin } = require('../middleware/requireAdmin');
 const { sendInactivityReminderEmail } = require('../services/inactiveCustomerEmailService');
 const resolveFirebaseUser = require('../lib/resolveFirebaseUser');
 
@@ -40,7 +40,7 @@ function calculateInactivityInfo(lastOrderDate) {
 // All customers aggregated from orders, enriched with Firebase user info
 // Admin-only access to protect customer PII
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/', verifyFirebaseToken, verifyAdmin, async (req, res) => {
+router.get('/', requireAuth, requireAdmin, async (req, res) => {
   try {
     console.log('[API] GET /customers request received');
 
@@ -83,7 +83,7 @@ router.get('/', verifyFirebaseToken, verifyAdmin, async (req, res) => {
     const customers = aggResult[0]?.data || [];
     const totalPages = Math.ceil(total / limit);
 
-    console.log(`[API] Found ${total} total customers, returning page ${page}/${totalPages} (${customers.length} records)`);
+    console.log("[API] Found %d total customers, returning page %d/%d (%d records)", total, page, totalPages, customers.length);
 
     if (!customers || customers.length === 0) {
       console.log('[API] No customers found, returning empty list');
@@ -96,7 +96,7 @@ router.get('/', verifyFirebaseToken, verifyAdmin, async (req, res) => {
 
     // Deduplicate UIDs and resolve Firebase user info + UserProfile in parallel
     const uniqueUids = [...new Set(customers.map(c => c.userId).filter(Boolean))];
-    console.log(`[API] Resolving ${uniqueUids.length} unique Firebase users...`);
+    console.log("[API] Resolving %d unique Firebase users...", uniqueUids.length);
 
     const userMap = {};
     const profileMap = {};
@@ -107,7 +107,7 @@ router.get('/', verifyFirebaseToken, verifyAdmin, async (req, res) => {
           userMap[uid] = await resolveFirebaseUser(uid);
           profileMap[uid] = await UserProfile.findOne({ userId: uid });
         } catch (err) {
-          console.error(`Error resolving user ${uid}:`, err.message);
+          console.error("Error resolving user %s:", uid, err.message);
           userMap[uid] = { displayName: '—', email: '—', photoURL: null };
           profileMap[uid] = null;
         }
@@ -130,7 +130,7 @@ router.get('/', verifyFirebaseToken, verifyAdmin, async (req, res) => {
       };
     });
 
-    console.log(`[API] Returning ${result.length} enriched customers`);
+    console.log("[API] Returning %d enriched customers", result.length);
     res.json({
       success: true,
       data: result,
@@ -147,7 +147,7 @@ router.get('/', verifyFirebaseToken, verifyAdmin, async (req, res) => {
 // Single customer stats + order history, enriched with Firebase user info
 // Admin-only access to protect customer PII
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/:userId', verifyFirebaseToken, verifyAdmin, async (req, res) => {
+router.get('/:userId', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { userId } = req.params;
 
@@ -172,7 +172,7 @@ router.get('/:userId', verifyFirebaseToken, verifyAdmin, async (req, res) => {
     try {
       profile = await UserProfile.findOne({ userId });
     } catch (err) {
-      console.error(`Error fetching profile for user ${userId}:`, err.message);
+      console.error("Error fetching profile for user %s:", userId, err.message);
     }
 
     // Resolve Firebase user info for this single UID with error handling
@@ -207,7 +207,7 @@ router.get('/:userId', verifyFirebaseToken, verifyAdmin, async (req, res) => {
 // Send inactivity reminder email to a customer
 // Admin-only endpoint: requires Firebase auth token from admin user
 // ─────────────────────────────────────────────────────────────────────────────
-router.post('/:userId/send-reminder', verifyFirebaseToken, verifyAdmin, async (req, res) => {
+router.post('/:userId/send-reminder', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { userId } = req.params;
 

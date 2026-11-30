@@ -8,10 +8,31 @@ const cache = require('../lib/cache');
 const { LOW_STOCK_THRESHOLD } = require('../config/constants');
 
 // Parth's New Security & Validation Imports
-const verifyFirebaseToken = require('../middleware/verifyFirebaseToken');
-const verifyAdmin = require('../middleware/verifyAdmin');
+const { requireAuth } = require('../middleware/requireAuth');
+const { requireAdmin } = require('../middleware/requireAdmin');
 const validateRequest = require('../middleware/validateRequest');
 const { createProductSchema, updateProductSchema } = require('../validation/requestSchemas');
+
+const PRODUCT_SORT_FIELDS = new Set(['productId', 'name', 'brand', 'category', 'price', 'rating', 'createdAt']);
+const PRODUCT_FIELDS = new Set([
+  'productId', 'name', 'brand', 'category', 'price', 'priceMinor', 'originalPrice',
+  'rating', 'reviews', 'badge', 'image', 'stock', 'reserved', 'isActive', 'archivedAt',
+  'createdAt', 'updatedAt',
+]);
+const PRODUCT_UPDATE_FIELDS = new Set([
+  'productId', 'name', 'brand', 'category', 'price', 'originalPrice', 'rating',
+  'reviews', 'badge', 'image', 'stock', 'reserved', 'isActive', 'archivedAt',
+]);
+
+function scalarQuery(value) {
+  return typeof value === 'string' ? value : null;
+}
+
+function positiveInteger(value, fallback, maximum) {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) return fallback;
+  return maximum ? Math.min(parsed, maximum) : parsed;
+}
 
 /**
  * @route   GET /api/products
@@ -20,32 +41,93 @@ const { createProductSchema, updateProductSchema } = require('../validation/requ
  */
 router.get('/', async (req, res) => {
   try {
+    const allowedQueryKeys = new Set([
+      'all', 'page', 'limit', 'category', 'search', 'sort', 'fields', 'id', 'ids', 'exclude',
+    ]);
+    if (Object.keys(req.query).some((key) =>
+      key.includes('$') || key.includes('.') || key.includes('[') || !allowedQueryKeys.has(key)
+    )) {
+      return res.status(400).json({ error: 'Invalid query parameters' });
+    }
+
     // Query parameters
     const all = req.query.all === 'true';
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 24;
-    const category = req.query.category;
-    const search = req.query.search;
-    const sort = req.query.sort || 'productId_asc';
-    const fields = req.query.fields; // comma separated
+    for (const key of ['all', 'page', 'limit', 'category', 'search', 'sort', 'fields', 'id', 'ids', 'exclude']) {
+      if (req.query[key] !== undefined && typeof req.query[key] !== 'string') {
+        return res.status(400).json({ error: 'Invalid query parameters' });
+      }
+    }
+    const page = positiveInteger(req.query.page, 1);
+    const limit = positiveInteger(req.query.limit, 24, 100);
+    const category = scalarQuery(req.query.category);
+    const search = scalarQuery(req.query.search);
+    const sort = scalarQuery(req.query.sort) || 'productId_asc';
+    const fields = scalarQuery(req.query.fields);
+    const id = scalarQuery(req.query.id);
+    const ids = scalarQuery(req.query.ids);
+    const exclude = scalarQuery(req.query.exclude);
 
     // Build mongoose filter
     const filter = {};
     if (category && category !== 'all') filter.category = category;
     if (search) filter.$text = { $search: search };
+    if (req.query.exclude !== undefined) {
+      if (exclude === null) {
+        return res.status(400).json({ error: 'Invalid excluded product ID. It must be a number.' });
+      }
+      const excludeId = Number(exclude);
+      if (Number.isInteger(excludeId)) filter.productId = { $ne: excludeId };
+      else return res.status(400).json({ error: 'Invalid excluded product ID. It must be a number.' });
+    }
 
     // Projection
     let projection = null;
     if (fields) {
       projection = {};
-      fields.split(',').forEach(f => { projection[f.trim()] = 1; });
+      fields.split(',').forEach(f => {
+        const field = f.trim();
+        if (PRODUCT_FIELDS.has(field)) projection[field] = 1;
+      });
+      if (Object.keys(projection).length === 0) projection = null;
     }
 
     // Sort mapping
-    const [sortField, sortDir] = sort.split('_');
+    const separator = sort.lastIndexOf('_');
+    const sortField = separator > -1 ? sort.slice(0, separator) : 'productId';
+    const sortDir = separator > -1 ? sort.slice(separator + 1) : 'asc';
     const sortMap = { asc: 1, desc: -1 };
     const sortObj = {};
-    sortObj[sortField || 'productId'] = sortMap[sortDir] || 1;
+    sortObj[PRODUCT_SORT_FIELDS.has(sortField) ? sortField : 'productId'] =
+      sortMap[sortDir] || 1;
+
+    // Single product by productId: GET /api/products?id=2
+    if (req.query.id !== undefined) {
+      if (id === null) {
+        return res.status(400).json({ error: 'Invalid product ID. It must be a number.' });
+      }
+      const productId = Number(id);
+      if (!Number.isInteger(productId)) {
+        return res.status(400).json({ error: 'Invalid product ID. It must be a number.' });
+      }
+      const product = await Product.findOne({ productId }, projection).lean();
+      if (!product) return res.status(404).json({ error: 'Product not found' });
+      return res.json(product);
+    }
+
+    // Multiple products by productId: GET /api/products?ids=1,2,3
+    if (req.query.ids !== undefined) {
+      if (ids === null) {
+        return res.status(400).json({ error: 'Invalid product IDs. They must be numbers.' });
+      }
+      const productIds = ids.split(',').map(Number);
+      if (productIds.some(n => !Number.isInteger(n))) {
+        return res.status(400).json({ error: 'Invalid product IDs. They must be numbers.' });
+      }
+      const products = await Product.find({ ...filter, productId: { $in: productIds } }, projection)
+        .sort(sortObj)
+        .lean();
+      return res.json(products);
+    }
 
     // Backward compatible: return all when ?all=true
     if (all) {
@@ -55,7 +137,7 @@ router.get('/', async (req, res) => {
 
     // Cache key based on query
     const cacheKeyObj = { page, limit, category, search, sort, fields };
-    const cacheKey = `products:${crypto.createHash('md5').update(JSON.stringify(cacheKeyObj)).digest('hex')}`;
+    const cacheKey = `products:${crypto.createHash('sha256').update(JSON.stringify(cacheKeyObj)).digest('hex')}`;
 
     // Try cache
     const cached = await cache.get(cacheKey);
@@ -86,7 +168,7 @@ router.get('/', async (req, res) => {
       },
     };
 
-    const etag = crypto.createHash('md5').update(JSON.stringify(payload)).digest('hex');
+    const etag = crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
     // store in cache
     await cache.set(cacheKey, { payload, etag }, Number(process.env.PRODUCTS_CACHE_TTL || 60));
 
@@ -137,7 +219,7 @@ router.get('/low-stock', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const productId = Number(req.params.id);
 
-  if (isNaN(productId)) {
+  if (!Number.isInteger(productId) || productId <= 0) {
     return res.status(400).json({ error: 'Invalid product ID. It must be a number.' });
   }
 
@@ -155,7 +237,7 @@ router.get('/:id', async (req, res) => {
  * @desc    Creates a new product; body: full product object including unique productId
  * @access  Private (Admin)
  */
-router.post('/', verifyFirebaseToken, verifyAdmin, validateRequest(createProductSchema), async (req, res) => {
+router.post('/', requireAuth, requireAdmin, validateRequest(createProductSchema), async (req, res) => {
   try {
     const body = req.body;
     const existing = await Product.findOne({ productId: body.productId });
@@ -175,15 +257,25 @@ router.post('/', verifyFirebaseToken, verifyAdmin, validateRequest(createProduct
  * @desc    Updates an existing product by productId; body: fields to update
  * @access  Private (Admin)
  */
-router.put('/:id', verifyFirebaseToken, verifyAdmin, validateRequest(updateProductSchema), async (req, res) => {
+router.put('/:id', requireAuth, requireAdmin, validateRequest(updateProductSchema), async (req, res) => {
   const productId = Number(req.params.id);
 
-  if (isNaN(productId)) {
+  if (!Number.isInteger(productId) || productId <= 0) {
     return res.status(400).json({ error: 'Invalid product ID. It must be a number.' });
   }
 
   try {
-    const updated = await Product.findOneAndUpdate({ productId }, req.body, { returnDocument: 'after' });
+    const update = {};
+    for (const field of PRODUCT_UPDATE_FIELDS) {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+        update[field] = req.body[field];
+      }
+    }
+    // findOneAndUpdate bypasses the model hook, so sync integer paise here.
+    if (Object.prototype.hasOwnProperty.call(update, 'price')) {
+      update.priceMinor = Math.round(Number(update.price) * 100);
+    }
+    const updated = await Product.findOneAndUpdate({ productId }, update, { returnDocument: 'after' });
     if (!updated) return res.status(404).json({ error: 'Product not found' });
     try { await cache.delPattern('products:'); } catch (e) { }
     res.json(updated);
@@ -198,10 +290,10 @@ router.put('/:id', verifyFirebaseToken, verifyAdmin, validateRequest(updateProdu
  * @access  Private (Admin)
  */
 
-router.delete('/:id', verifyFirebaseToken, verifyAdmin, async (req, res) => {
+router.delete('/:id', requireAuth, requireAdmin, async (req, res) => {
   const productId = Number(req.params.id);
 
-  if (isNaN(productId)) {
+  if (!Number.isInteger(productId) || productId <= 0) {
     return res.status(400).json({ error: 'Invalid product ID. It must be a number.' });
   }
   try {

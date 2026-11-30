@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const FitnessCenter = require("../models/FitnessCenter");
 const UserProfile = require("../models/UserProfile");
-const verifyFirebaseToken = require("../middleware/verifyFirebaseToken");
+const { requireAuth } = require("../middleware/requireAuth");
 
 // Simple helper to compute a mocked distance score and readable distance
 function computeDistanceScore(userAddr, center) {
@@ -45,9 +45,17 @@ function computeDistanceScore(userAddr, center) {
 }
 
 // GET /api/fitness-centers/nearby?type=gym
-router.get("/nearby", verifyFirebaseToken, async (req, res) => {
+router.get("/nearby", requireAuth, async (req, res) => {
   try {
-    const uid = req.user?.uid;
+    if (Object.keys(req.query).some((key) => key.includes('$') || key.includes('.') || key.includes('['))) {
+      return res.status(400).json({ error: "Invalid query parameters" });
+    }
+    if (Object.keys(req.query).some((key) => /^type(?:\.|\[)/.test(key))) {
+      return res.status(400).json({ error: "Invalid fitness center type" });
+    }
+    const uid = typeof req.user?.uid === "string" && req.user.uid.trim()
+      ? req.user.uid.trim()
+      : null;
     if (!uid) return res.status(401).json({ error: "Unauthorized" });
 
     const user = await UserProfile.findOne({ userId: uid }).lean();
@@ -55,9 +63,15 @@ router.get("/nearby", verifyFirebaseToken, async (req, res) => {
 
     const userAddress = (user.addresses || []).find(a => a.id === user.defaultAddressId) || (user.addresses || [])[0] || null;
 
+    if (req.query.type !== undefined && typeof req.query.type !== "string") {
+      return res.status(400).json({ error: "Invalid fitness center type" });
+    }
     const typeFilter = req.query.type;
     const query = {};
-    if (typeFilter && ["gym", "yoga", "pilates", "fitness_studio"].includes(typeFilter)) {
+    if (typeFilter !== undefined) {
+      if (!["gym", "yoga", "pilates", "fitness_studio"].includes(typeFilter)) {
+        return res.status(400).json({ error: "Invalid fitness center type" });
+      }
       query.type = typeFilter;
     }
 

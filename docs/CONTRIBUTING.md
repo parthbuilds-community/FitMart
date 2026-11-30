@@ -10,6 +10,7 @@ This guide will walk you through **everything** you need to know to contribute t
 
 ## 📌 Table of Contents
 
+- [Project Scope and Roadmap](#project-scope-and-roadmap)
 - [Code of Conduct](#-code-of-conduct)
 - [How Can I Contribute?](#-how-can-i-contribute)
 - [Getting Started (Step-by-Step)](#-getting-started-step-by-step)
@@ -22,6 +23,23 @@ This guide will walk you through **everything** you need to know to contribute t
 - [Project Structure Reference](#-project-structure-reference)
 - [Style Guide](#-style-guide)
 - [Need Help?](#-need-help)
+
+---
+
+## 🗺️ Project Scope and Roadmap
+
+FitMart is in Phase 0 of a planned rebuild into a small, correctness-first commerce reference. Before opening a pull request, read:
+
+- [`ROADMAP.md`](../ROADMAP.md) — the single source of truth for implementation order.
+- [`docs/SCOPE.md`](SCOPE.md) — what is in and out of v2.0.0.
+- [`docs/PRODUCT.md`](PRODUCT.md) — the product definition.
+
+Important:
+
+- Feature work outside `docs/SCOPE.md` will be declined until v2.0.0 ships.
+- New and rewritten source files must be TypeScript. No new `.js`/`.jsx` source is accepted after Phase 0.
+- Changes to the money path require tests that prove the invariant being preserved.
+- `docs/NEW_PLAN.md` ("Fitness Membership OS") is retired and is not an implementation reference.
 
 ---
 
@@ -359,7 +377,6 @@ FitMart/
 │   │   │   ├── CalorieCalculator.jsx  # Daily calorie target calculator
 │   │   │   ├── CartDrawer.jsx     # Slide-in cart panel
 │   │   │   ├── CategoryPillsSkeleton.jsx  # Category pills skeleton loader
-│   │   │   ├── DevAdminLogin.jsx  # Development admin login
 │   │   │   ├── ErrorBoundary.jsx  # Global error boundary
 │   │   │   ├── FitnessCenterDetail.jsx  # Fitness center detail modal
 │   │   │   ├── FitnessChatBot.jsx # Floating AI chatbot (Gemini)
@@ -423,8 +440,8 @@ FitMart/
 │   │   ├── logger.js              # Colored request/response logger
 │   │   ├── ownership.js         # Resource ownership middleware
 │   │   ├── validateRequest.js   # Request validation middleware
-│   │   ├── verifyAdmin.js         # Admin UID authorization middleware
-│   │   └── verifyFirebaseToken.js # Firebase Bearer token middleware
+│   │   ├── requireAdmin.ts      # Admin claim authorization middleware
+│   │   └── requireAuth.ts       # Firebase Bearer token middleware
 │   ├── models/
 │   │   ├── Bug.js                 # Bug report schema
 │   │   ├── Cart.js                # Cart schema
@@ -440,7 +457,6 @@ FitMart/
 │   │   ├── chat.js                # Gemini AI chatbot endpoint
 │   │   ├── customers.js           # Customer management
 │   │   ├── dashboard.js           # Admin dashboard data
-│   │   ├── devAuth.js             # Development authentication endpoints
 │   │   ├── exercises.js           # ExerciseDB proxy (RapidAPI)
 │   │   ├── fitnessCenters.js      # Nearby fitness center discovery
 │   │   ├── github.js              # GitHub integration endpoints
