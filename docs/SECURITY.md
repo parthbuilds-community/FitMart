@@ -167,7 +167,7 @@ Here is a summary of the security measures already in place in FitMart:
 | Request logging | Colored structured logger with automatic redaction of sensitive keys |
 | ETag disabled | Prevents conditional 304 responses leaking cached sensitive data |
 | Cache-Control | `no-store` header set on all `/api` responses |
-| Admin route guarding | UID-based guard on both client (React) and server (Admin SDK) |
+| Admin route guarding | Client UX guard (`useAuth` + `AdminRoute`) and server enforcement (`requireAuth` + `requireAdmin` verifying `admin: true` in the Firebase ID token) |
 | No secrets in client | Service account credentials strictly server-side only |
 
 ---

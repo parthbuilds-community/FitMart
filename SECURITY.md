@@ -78,7 +78,7 @@ The following components are in scope for vulnerability reports:
 
 ### Backend (Node.js / Express)
 
-- **Authentication middleware** — Firebase Admin SDK token verification (`server/middleware/verifyFirebaseToken.js`), including token forgery or bypass
+- **Authentication & admin middleware** — Firebase Admin SDK token verification (`server/middleware/requireAuth.ts`) and custom claim authorization (`server/middleware/requireAdmin.ts`), including token forgery or bypass
 - **Payment flow** — Razorpay order creation and HMAC signature verification (`server/routes/payment.js`); any bypass that allows orders to be marked `paid` without a valid Razorpay signature
 - **API endpoints** — Any endpoint that leaks data it shouldn't, allows unauthorized access, or is vulnerable to injection (NoSQL injection via Mongoose, etc.)
 - **AI Chat endpoint** — Prompt injection, instruction overrides, role-playing manipulations, or any attempt to bypass safety measures in `/api/chat` (see [AI Chat Security](#-ai-chat-security--prompt-safety) section for details)
@@ -130,9 +130,9 @@ If you're contributing code, please follow these practices to keep FitMart secur
 - Always document new environment variables in `README.md` and mark them as optional/required appropriately
 
 **Authentication**
-- Use the `verifyFirebaseToken` middleware for any endpoint that requires a logged-in user
+- Use the `requireAuth` middleware for any endpoint that requires a logged-in user
 - Never trust `userId` values from the request body for privileged actions — always derive identity from the verified Firebase token (`req.user`)
-- Admin actions must verify that the requesting user's UID matches `ADMIN_UID`
+- Admin actions must use `requireAdmin`, which verifies the `admin: true` custom claim in the Firebase ID token (see `docs/ADMIN_ACCESS.md`)
 
 **Input Validation**
 - Always validate required fields before processing — return a clear `400` error for missing or malformed input
@@ -171,7 +171,7 @@ Here is a summary of the security measures already in place in FitMart:
 | Request logging | Colored structured logger with automatic redaction of sensitive keys |
 | ETag disabled | Prevents conditional 304 responses leaking cached sensitive data |
 | Cache-Control | `no-store` header set on all `/api` responses |
-| Admin route guarding | UID-based guard on both client (React) and server (Admin SDK) |
+| Admin route guarding | Client UX guard (`useAuth` + `AdminRoute`) and server enforcement (`requireAuth` + `requireAdmin` verifying `admin: true` in the Firebase ID token) |
 | No secrets in client | Service account credentials strictly server-side only |
 
 ---
