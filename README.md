@@ -1092,7 +1092,7 @@ The admin panel is accessible only to accounts that hold the Firebase custom cla
 
 1. Run `npm run admin:claim -- <uid-or-email>` from `server/` (see [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md))
 2. Sign out and sign in again with that account — you'll be automatically redirected to `/admin/dashboard`
-3. To revoke access, run `npm run admin:claim -- <uid-or-email> --revoke`. Note that revocation is not instant: existing Firebase ID tokens retain the `admin: true` claim until they expire (typically 1 hour) or are forcefully refreshed.
+3. To revoke access, run `npm run admin:claim -- <uid-or-email> --revoke`. Note that revocation is not instant: a forced refresh (or signing out and back in) only issues a new ID token on the client—it does not invalidate any previously issued token, which retains `admin: true` and can still be accepted by the backend API until it expires (typically 1 hour).
 
 ### Admin Features
 
@@ -1146,7 +1146,7 @@ The admin panel is accessible only to accounts that hold the Firebase custom cla
 - **Razorpay** — Always verify payments server-side with HMAC. Never expose `RAZORPAY_KEY_SECRET` to the client.
 - **Firebase** — Only client-facing Firebase config keys go in the Vite `.env`. Never put service account credentials in the client `.env`.
 - **Demo payment** — A "Simulate Success" bypass button is available on the payment page for testing without a real Razorpay transaction. Remove or guard this in production.
-- **Admin authorization** — Admin routes are protected by `requireAdmin`, which verifies the `admin: true` custom claim in the Firebase ID token (not a hardcoded UID). Revoking the claim is not instant: existing ID tokens retain `admin: true` until they expire (typically 1 hour) or are forcefully refreshed.
+- **Admin authorization** — Admin routes are protected by `requireAdmin`, which verifies the `admin: true` custom claim in the Firebase ID token (not a hardcoded UID). Revoking the claim is not instant: a forced refresh on the client only issues a new ID token and does not invalidate previously issued tokens, which the backend API can still accept until they expire (typically 1 hour).
 - **Gemini chatbot** — The chatbot falls back to curated static responses when `GEMINI_API_KEY` is unset or the API is unavailable, so the widget is never broken for end users.
 - **Email service** — The email service is fully optional. If SMTP variables are missing, emails are silently skipped and the rest of the purchase flow is unaffected.
 - **Workout data** — Workout notes and calendar events are stored in `localStorage`. They are device-local and not synced to the server.

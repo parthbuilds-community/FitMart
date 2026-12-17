@@ -20,7 +20,7 @@ The previous implementation read `ADMIN_UID`, `SUPER_ADMIN_UID`,
 - impossible to revoke without a redeploy; and
 - bypassable by a development email check.
 
-A custom claim is issued by Firebase, signed, and verified by the Admin SDK without requiring a redeploy. Note that revoking the claim is not instant: existing Firebase ID tokens retain `admin: true` until they expire (typically 1 hour) or are forcefully refreshed.
+A custom claim is issued by Firebase, signed, and verified by the Admin SDK without requiring a redeploy. Note that revoking the claim is not instant: any previously issued Firebase ID token retains `admin: true` and will still be accepted by the backend API until it expires (typically 1 hour). A forced token refresh (or signing out and back in) only issues a new token on the client—it does not invalidate previously issued tokens.
 
 ## Grant or revoke access
 
@@ -38,7 +38,7 @@ npm run admin:claim -- <uid-or-email> --revoke
 
 The script accepts either a Firebase UID or an email address.
 
-**Granting or revoking access is not instant for active sessions.** Existing Firebase ID tokens retain their current claims (including `admin: true`) until they expire (typically 1 hour) or are forcefully refreshed. The affected user should sign out and sign in again (or trigger a forced token refresh) for the updated claim to take effect. Because the client reads claims on auth state changes, a simple page refresh is not enough.
+**Granting or revoking access is not instant for active sessions.** The affected user should sign out and sign in again (or trigger a forced token refresh) to obtain a new ID token with the updated claim—because the client reads claims on auth state changes, a simple page refresh is not enough. However, when revoking access, a forced refresh (or signing out and back in) only issues a new token on the client; it does **not** invalidate any previously issued ID token, which retains `admin: true` and can still be accepted by the backend API until it expires (typically 1 hour).
 
 ## How it is enforced
 
