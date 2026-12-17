@@ -339,7 +339,7 @@ FitMart/
 
 > **Note:** Privacy Policy and Terms & Conditions pages are also included and linked from the app footer.
 
-### Admin Routes (guarded — admin UID only)
+### Admin Routes (guarded — `admin: true` claim required)
 
 | Route | Page | Description |
 |---|---|---|
@@ -399,7 +399,13 @@ Admin-specific sticky navbar with range selector buttons (Today / Week / Month),
 
 ### `AdminRoute` / `NonAdminRoute`
 
-React Router route guards using `useAuth` and the Firebase custom claim `admin: true` to protect admin and customer routes respectively. See [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md).
+React Router route guards that work together with the backend API to enforce admin access:
+
+1. **`useAuth`** reads the signed-in user's Firebase ID token claims (`getIdTokenResult().claims.admin === true`).
+2. **`AdminRoute`** uses `useAuth` to allow only claim-holding admins onto `/admin/*` pages (redirecting unauthenticated users to `/auth` and non-admins to `/home`), while **`NonAdminRoute`** redirects admins to `/admin/dashboard`.
+3. **Backend API (`requireAuth` + `requireAdmin`)** enforces the actual security boundary on every admin request by verifying the Firebase ID token and checking `req.user.admin === true`.
+
+See [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md).
 
 ---
 
@@ -1082,10 +1088,11 @@ FitMart uses a **luxury refined minimalism** design language — clean, editoria
 
 The admin panel is accessible only to accounts that hold the Firebase custom claim `admin: true`.
 
-### Accessing Admin
+### Accessing & Revoking Admin
 
 1. Run `npm run admin:claim -- <uid-or-email>` from `server/` (see [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md))
 2. Sign out and sign in again with that account — you'll be automatically redirected to `/admin/dashboard`
+3. To revoke access, run `npm run admin:claim -- <uid-or-email> --revoke`. Note that revocation is not instant: a forced refresh (or signing out and back in) only issues a new ID token on the client—it does not invalidate any previously issued token, which retains `admin: true` and can still be accepted by the backend API until it expires (typically 1 hour).
 
 ### Admin Features
 
@@ -1139,7 +1146,7 @@ The admin panel is accessible only to accounts that hold the Firebase custom cla
 - **Razorpay** — Always verify payments server-side with HMAC. Never expose `RAZORPAY_KEY_SECRET` to the client.
 - **Firebase** — Only client-facing Firebase config keys go in the Vite `.env`. Never put service account credentials in the client `.env`.
 - **Demo payment** — A "Simulate Success" bypass button is available on the payment page for testing without a real Razorpay transaction. Remove or guard this in production.
-- **Admin UID** — The admin guard is purely UID-based. For production, consider role-based access control stored in your database.
+- **Admin authorization** — Admin routes are protected by `requireAdmin`, which verifies the `admin: true` custom claim in the Firebase ID token (not a hardcoded UID). Revoking the claim is not instant: a forced refresh on the client only issues a new ID token and does not invalidate previously issued tokens, which the backend API can still accept until they expire (typically 1 hour).
 - **Gemini chatbot** — The chatbot falls back to curated static responses when `GEMINI_API_KEY` is unset or the API is unavailable, so the widget is never broken for end users.
 - **Email service** — The email service is fully optional. If SMTP variables are missing, emails are silently skipped and the rest of the purchase flow is unaffected.
 - **Workout data** — Workout notes and calendar events are stored in `localStorage`. They are device-local and not synced to the server.
