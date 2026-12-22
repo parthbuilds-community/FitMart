@@ -71,11 +71,12 @@ router.get('/', async (req, res) => {
     const filter = {};
     if (category && category !== 'all') filter.category = category;
     if (search) filter.$text = { $search: search };
+    let excludeId = null;
     if (req.query.exclude !== undefined) {
       if (exclude === null) {
         return res.status(400).json({ error: 'Invalid excluded product ID. It must be a number.' });
       }
-      const excludeId = Number(exclude);
+      excludeId = Number(exclude);
       if (Number.isInteger(excludeId)) filter.productId = { $ne: excludeId };
       else return res.status(400).json({ error: 'Invalid excluded product ID. It must be a number.' });
     }
@@ -136,7 +137,7 @@ router.get('/', async (req, res) => {
     }
 
     // Cache key based on query
-    const cacheKeyObj = { page, limit, category, search, sort, fields };
+    const cacheKeyObj = { page, limit, category, search, sort, fields, exclude: excludeId };
     const cacheKey = `products:${crypto.createHash('sha256').update(JSON.stringify(cacheKeyObj)).digest('hex')}`;
 
     // Try cache
