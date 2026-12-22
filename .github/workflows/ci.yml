@@ -59,6 +59,8 @@ jobs:
       PORT: 5000
       MONGO_URI: mongodb://localhost:27017
       MONGO_DB: FitMart_test
+      # Tests use the mongodb service above, so skip the binary download in npm ci
+      MONGOMS_DISABLE_POSTINSTALL: 1
       CLOUDINARY_CLOUD_NAME: ci_dummy
       CLOUDINARY_API_KEY: ci_dummy
       CLOUDINARY_API_SECRET: ci_dummy

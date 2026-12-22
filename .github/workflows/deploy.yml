@@ -1,21 +1,26 @@
 name: Deploy FitMart
 
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions: {}
 
 jobs:
   deploy-client:
+    # The branches filter also matches fork PRs opened from a branch named main,
+    # so require a push event as well.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Client Deployment
-        run: curl -X POST "${{ secrets.VERCEL_CLIENT_DEPLOY_HOOK }}"
+        run: curl -fsSL -X POST "${{ secrets.VERCEL_CLIENT_DEPLOY_HOOK }}"
 
   deploy-server:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Server Deployment
-        run: curl -X POST "${{ secrets.VERCEL_SERVER_DEPLOY_HOOK }}"
+        run: curl -fsSL -X POST "${{ secrets.VERCEL_SERVER_DEPLOY_HOOK }}"

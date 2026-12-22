@@ -1,16 +1,15 @@
 /**
  * Integration tests for adjustReserved (server/routes/cart.js)
  *
- * Uses mongodb-memory-server to spin up a real in-memory MongoDB instance,
+ * Runs against a real MongoDB (MONGO_URI if set, else mongodb-memory-server),
  * so these tests exercise the actual Mongoose + MongoDB query layer including
  * $expr, $inc, $ifNull, and $or operators used in the atomic findOneAndUpdate.
  *
  * Run with: npm run test:cart
  */
 
-const fs = require('fs');
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { connectTestDb, disconnectTestDb } = require('./helpers/testDb');
 
 // The function under test — exported from cart.js in Step 5
 const { adjustReserved } = require('../routes/cart');
@@ -18,33 +17,8 @@ const { adjustReserved } = require('../routes/cart');
 // Product model — used to seed and inspect documents in tests
 const Product = require('../models/Product');
 
-let mongoServer;
-
-beforeAll(async () => {
-  // Start the in-memory MongoDB server
-  // This downloads the MongoDB binary on first run (~10–30 seconds)
-  // Subsequent runs use a cached binary and start in < 1 second
-  // On Windows, prefer a locally-installed MongoDB binary if present.
-  // On Linux/CI this path does not exist — leave MONGOMS_SYSTEM_BINARY unset so
-  // mongodb-memory-server downloads its own binary (works in GitHub Actions).
-  const WINDOWS_MONGOD_PATH = 'C:\\Program Files\\MongoDB\\Server\\8.0\\bin\\mongod.exe';
-  if (process.platform === 'win32' && fs.existsSync(WINDOWS_MONGOD_PATH)) {
-    process.env.MONGOMS_SYSTEM_BINARY = WINDOWS_MONGOD_PATH;
-  }
-  mongoServer = await MongoMemoryServer.create();
-  const uri = mongoServer.getUri();
-
-  // Connect Mongoose to the in-memory server
-  // useNewUrlParser and useUnifiedTopology are no longer needed in Mongoose 7+
-  // but are harmless if included for compatibility
-  await mongoose.connect(uri);
-});
-
-afterAll(async () => {
-  // Disconnect and stop the in-memory server after all tests complete
-  await mongoose.disconnect();
-  await mongoServer.stop();
-});
+beforeAll(connectTestDb);
+afterAll(disconnectTestDb);
 
 describe('adjustReserved', () => {
 
