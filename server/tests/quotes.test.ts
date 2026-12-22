@@ -1,9 +1,7 @@
-import fs from "node:fs";
 import express from "express";
-import mongoose from "mongoose";
 import request from "supertest";
-import { MongoMemoryServer } from "mongodb-memory-server";
 
+import { connectTestDb, disconnectTestDb } from "./helpers/testDb";
 import quotesRouter from "../routes/quotes";
 import { CheckoutQuote } from "../models/CheckoutQuote";
 import { createQuote, getPayableQuote, QuoteError } from "../services/quoteService";
@@ -31,22 +29,8 @@ const app = express();
 app.use(express.json());
 app.use("/api/quotes", quotesRouter);
 
-let mongoServer: MongoMemoryServer;
-
-beforeAll(async () => {
-  const windowsMongod = "C:\\Program Files\\MongoDB\\Server\\8.0\\bin\\mongod.exe";
-  if (process.platform === "win32" && fs.existsSync(windowsMongod)) {
-    process.env.MONGOMS_SYSTEM_BINARY = windowsMongod;
-  }
-
-  mongoServer = await MongoMemoryServer.create();
-  await mongoose.connect(mongoServer.getUri());
-});
-
-afterAll(async () => {
-  await mongoose.disconnect();
-  await mongoServer.stop();
-});
+beforeAll(connectTestDb);
+afterAll(disconnectTestDb);
 
 beforeEach(async () => {
   await Promise.all([
