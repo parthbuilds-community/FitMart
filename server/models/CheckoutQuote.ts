@@ -37,6 +37,7 @@ export interface CheckoutQuoteRecord {
   totalMinor: number;
   address: QuoteAddressRecord;
   idempotencyKey: string;
+  razorpayOrderIds?: string[];
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -108,6 +109,7 @@ const checkoutQuoteSchema = new Schema<CheckoutQuoteRecord>(
     },
     address: { type: addressSchema, required: true },
     idempotencyKey: { type: String, required: true },
+    razorpayOrderIds: { type: [String], default: [], index: true },
     expiresAt: { type: Date, required: true, index: true },
   },
   { timestamps: true },

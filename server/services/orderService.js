@@ -127,4 +127,71 @@ async function createOrder(userId, items = null) {
   return order;
 }
 
-module.exports = { createOrder };
+/**
+ * Creates a paid order from a quote. Lines and prices come from the quote, so
+ * cart or catalog changes made after payment started do not affect the order.
+ */
+async function createOrderFromQuote(quote, paymentId) {
+  const items = quote.lines.map((line) => ({
+    productId: line.productId,
+    quantity: line.quantity,
+    price: line.unitPriceMinor / 100,
+    priceMinor: line.unitPriceMinor,
+    lineTotalMinor: line.lineTotalMinor,
+  }));
+
+  const order = await Order.create({
+    userId: quote.userId,
+    items,
+    total: quote.totalMinor / 100,
+    subtotalMinor: quote.subtotalMinor,
+    shippingMinor: quote.shippingMinor,
+    totalMinor: quote.totalMinor,
+    currency: quote.currency,
+    paymentId,
+    status: 'paid',
+  });
+
+  const cart = await Cart.findOne({ userId: quote.userId });
+
+  for (const line of quote.lines) {
+    const product = await Product.findOne({ productId: line.productId });
+    const cartItem = cart?.items.find((i) => Number(i.productId) === line.productId);
+    const bought = Math.min(line.quantity, cartItem?.quantity || 0);
+    if (cartItem) cartItem.quantity -= bought;
+    if (!product) continue;
+
+    const update = {
+      $set: { reserved: Math.max(0, Number(product.reserved || 0) - bought) },
+    };
+    if (product.stock !== null) update.$inc = { stock: -line.quantity };
+    await Product.updateOne({ productId: line.productId }, update);
+  }
+
+  // Keep anything added to the cart after the quote was made.
+  if (cart) {
+    cart.items = cart.items.filter((i) => i.quantity > 0);
+    await cart.save();
+  }
+
+  return order;
+}
+
+/** Throws if stock can no longer cover the quote. */
+async function assertQuoteInStock(quote) {
+  const cart = await Cart.findOne({ userId: quote.userId });
+
+  for (const line of quote.lines) {
+    const product = await Product.findOne({ productId: line.productId });
+    if (!product) throw new Error(`${line.name} is no longer available`);
+    if (product.stock === null) continue;
+
+    const own = cart?.items.find((i) => Number(i.productId) === line.productId)?.quantity || 0;
+    const available = product.stock - Math.max(0, (product.reserved || 0) - own);
+    if (available < line.quantity) {
+      throw new Error(`Insufficient stock for ${line.name}`);
+    }
+  }
+}
+
+module.exports = { createOrder, createOrderFromQuote, assertQuoteInStock };

@@ -11,7 +11,9 @@ const Cart = require("../models/Cart");
 const Product = require("../models/Product");
 const { requireAuth } = require("../middleware/requireAuth");
 const { sendFirstPurchaseEmail } = require("../services/firstPurchaseEmailService");
-const { createOrder } = require("../services/orderService");
+const { createOrderFromQuote, assertQuoteInStock } = require("../services/orderService");
+const { getPayableQuote, QuoteError } = require("../services/quoteService");
+const { CheckoutQuote } = require("../models/CheckoutQuote");
 
 const razorpay = process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
   ? new Razorpay({
@@ -38,106 +40,133 @@ async function releaseAndClearCart(userId) {
   await cart.save();
 }
 
+function sendPaymentError(res, err, context) {
+  if (err instanceof QuoteError) {
+    return res.status(err.status).json({ error: err.message });
+  }
+  console.error(`${context} error:`, err);
+  return res.status(500).json({ error: "Payment request failed" });
+}
+
+const isNonEmptyString = (value) => typeof value === "string" && value.trim() !== "";
+
 /**
  * @route   POST /create-order
- * @desc    Creates a Razorpay payment order; body: { amount (₹), currency, userId }
+ * @desc    Creates a Razorpay order for a quote; body: { quoteId }.
+ *          The amount always comes from the stored quote.
  * @access  Private
  */
 router.post("/create-order", requireAuth, async (req, res) => {
   try {
-    const { amount, currency = "INR", userId } = req.body;
-    if (!amount || typeof userId !== "string" || !userId.trim())
-      return res.status(400).json({ error: "amount and userId are required" });
-    const safeUserId = userId.trim();
-    if (req.user.uid !== safeUserId) {
-      return res.status(403).json({ error: "Forbidden — userId must match the authenticated user" });
+    const { quoteId } = req.body || {};
+    if (!isNonEmptyString(quoteId)) {
+      return res.status(400).json({ error: "quoteId is required" });
     }
-    if (currency !== "INR" || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
-      return res.status(400).json({ error: "Invalid amount or currency" });
+    if (!razorpay) {
+      return res.status(503).json({ error: "Payment provider not configured" });
     }
 
-    // receipt must be ≤ 40 chars
-    const shortId = safeUserId.slice(-8);
-    const shortTs = String(Date.now()).slice(-8);
-    const receipt = `r_${shortId}_${shortTs}`;   // always 18 chars
-
+    const quote = await getPayableQuote(quoteId, req.user.uid);
     const order = await razorpay.orders.create({
-      amount: Math.round(amount * 100),   // ₹ → paise
-      currency,
-      receipt,
+      amount: quote.totalMinor,
+      currency: quote.currency,
+      receipt: `q_${quote._id}`, // 26 chars; Razorpay allows 40
     });
+
+    await CheckoutQuote.updateOne(
+      { _id: quote._id },
+      { $addToSet: { razorpayOrderIds: order.id } },
+    );
 
     res.json(order);
   } catch (err) {
-    console.error("Razorpay create-order error:", err);
-    res.status(500).json({ error: err.message });
+    sendPaymentError(res, err, "create-order");
   }
 });
 
 /**
  * @route   POST /verify-payment
- * @desc    Verifies Razorpay HMAC signature, prevents duplicate orders, creates the
- *          order record, and attaches the paymentId with status "paid";
- *          body: { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId }
+ * @desc    Verifies the signature, confirms amount and status with Razorpay,
+ *          then creates the order from the quote;
+ *          body: { razorpay_order_id, razorpay_payment_id, razorpay_signature }
  * @access  Private
  */
 router.post("/verify-payment", requireAuth, async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId } = req.body;
-
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature ||
-        typeof razorpay_order_id !== "string" ||
-        typeof razorpay_payment_id !== "string" ||
-        typeof razorpay_signature !== "string" ||
-        typeof userId !== "string" || !userId.trim())
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
+    if (![razorpay_order_id, razorpay_payment_id, razorpay_signature].every(isNonEmptyString)) {
       return res.status(400).json({ error: "Missing required payment fields" });
-    const safeUserId = userId.trim();
+    }
+    if (!razorpay) {
+      return res.status(503).json({ error: "Payment provider not configured" });
+    }
+    const safeUserId = req.user.uid;
     const safePaymentId = razorpay_payment_id.trim();
     const safeOrderId = razorpay_order_id.trim();
-    if (!safePaymentId || !safeOrderId) {
-      return res.status(400).json({ error: "Missing required payment fields" });
-    }
-    if (req.user.uid !== safeUserId) {
-      return res.status(403).json({ error: "Forbidden — userId must match the authenticated user" });
-    }
 
-    const expected = crypto
-      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-      .update(`${safeOrderId}|${safePaymentId}`)
-      .digest("hex");
-
-    if (expected !== razorpay_signature)
+    const expected = Buffer.from(
+      crypto
+        .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+        .update(`${safeOrderId}|${safePaymentId}`)
+        .digest("hex"),
+    );
+    const received = Buffer.from(razorpay_signature);
+    if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) {
       return res.status(400).json({ error: "Signature mismatch — payment not verified" });
+    }
 
-    //  STEP 1: Prevent duplicate orders
     const Order = require("../models/Order");
-    const existingOrder = await Order.findOne({ paymentId: safePaymentId });
-
-    if (existingOrder) {
+    if (await Order.findOne({ paymentId: safePaymentId, userId: safeUserId })) {
       return res.json({ success: true, message: "Order already created" });
     }
 
-    // STEP 2: Create order using service logic
+    const quote = await CheckoutQuote.findOne({
+      userId: safeUserId,
+      razorpayOrderIds: safeOrderId,
+    }).lean();
+    if (!quote) {
+      return res.status(404).json({ error: "No quote found for this payment" });
+    }
+
+    const payment = await razorpay.payments.fetch(safePaymentId);
+    if (
+      payment.order_id !== safeOrderId ||
+      Number(payment.amount) !== quote.totalMinor ||
+      payment.currency !== quote.currency ||
+      !["authorized", "captured"].includes(payment.status)
+    ) {
+      return res.status(400).json({ error: "Payment does not match the quote" });
+    }
+    // Razorpay timestamps are in seconds.
+    if (payment.created_at * 1000 > new Date(quote.expiresAt).getTime()) {
+      return res.status(410).json({ error: "Quote expired before payment" });
+    }
+
+    // Claim the quote so it can only ever produce one order.
+    const claimed = await CheckoutQuote.findOneAndUpdate(
+      { _id: quote._id, status: { $in: ["active", "expired"] } },
+      { $set: { status: "consumed" } },
+    );
+    if (!claimed) {
+      return res.status(409).json({ error: "This quote has already been used" });
+    }
+
     let order;
     try {
-      order = await createOrder(safeUserId);
+      await assertQuoteInStock(quote);
+      if (payment.status === "authorized") {
+        await razorpay.payments.capture(safePaymentId, quote.totalMinor, quote.currency);
+      }
+      order = await createOrderFromQuote(quote, safePaymentId);
     } catch (createErr) {
-      return res.status(400).json({ error: createErr.message });
+      await CheckoutQuote.updateOne({ _id: quote._id }, { $set: { status: claimed.status } });
+      console.error("verify-payment order creation failed:", createErr);
+      return res.status(409).json({
+        error: "Order could not be created. Contact support with your payment ID.",
+      });
     }
 
-    //  STEP 3: Attach paymentId to order
-    if (!mongoose.isValidObjectId(order._id)) {
-      return res.status(500).json({ error: "Invalid created order ID" });
-    }
-    await Order.findByIdAndUpdate(
-      new mongoose.Types.ObjectId(order._id),
-      { $set: { paymentId: safePaymentId, status: "paid" } }
-    );
-
-    // Update local object to reflect changes
-    order.paymentId = safePaymentId;
-    order.status = "paid";
-        // STEP 4: Award FitRewards points after successful payment
+    // STEP 4: Award FitRewards points after successful payment
     try {
       let rewards = await Rewards.findOne({ userId: safeUserId });
 
@@ -191,8 +220,7 @@ router.post("/verify-payment", requireAuth, async (req, res) => {
     res.json({ success: true, order });
 
   } catch (err) {
-    console.error("verify-payment error:", err);
-    res.status(500).json({ error: err.message });
+    sendPaymentError(res, err, "verify-payment");
   }
 });
 
