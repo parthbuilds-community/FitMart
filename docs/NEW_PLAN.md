@@ -1,6 +1,6 @@
 > **SUPERSEDED - DO NOT EXECUTE.**
 > This plan is retired. The "Fitness Membership OS" direction was rejected and must not be implemented.
-> Authoritative documents: [PRODUCT.md](PRODUCT.md) (product), [SCOPE.md](SCOPE.md) (v2.0.0 scope), [ROADMAP.md](../ROADMAP.md) (implementation order).
+> Authoritative documents: [PRODUCT.md](PRODUCT.md) (product), [SCOPE.md](SCOPE.md) (v2.0.0 scope), [ROADMAP.md](./ROADMAP.md) (implementation order).
 > No code may be written against this document. It is retained only as historical context.
 
 ---

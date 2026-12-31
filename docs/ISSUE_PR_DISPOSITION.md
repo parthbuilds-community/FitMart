@@ -1,10 +1,10 @@
 # Issue and PR disposition — Phase 0, task 0.5
 
 > **Status:** Applied 2026-11-15 against commit `37d2da8`. Open items after triage: 44 issues and 79 pull requests (from 91 and 221).
-> **Source of truth:** [`ROADMAP.md` Section 13](../ROADMAP.md#13-appendix-a--issue-and-pr-disposition).
+> **Source of truth:** [`ROADMAP.md` Section 13](./ROADMAP.md#13-appendix-a--issue-and-pr-disposition).
 > **Approved by:** repository maintainer, 2026-11-15.
 
-This document is the item-level record behind [`ROADMAP.md` Section 13](../ROADMAP.md#13-appendix-a--issue-and-pr-disposition). Every open issue and pull request at the time of the freeze has exactly one disposition:
+This document is the item-level record behind [`ROADMAP.md` Section 13](./ROADMAP.md#13-appendix-a--issue-and-pr-disposition). Every open issue and pull request at the time of the freeze has exactly one disposition:
 
 - **Retain / redirect** — aligned with v2.0.0, mapped to a roadmap phase.
 - **Close** — removed feature, duplicate, obsolete, false premise, or superseded by a new design.

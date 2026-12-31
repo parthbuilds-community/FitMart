@@ -365,10 +365,10 @@ The repository's biggest historical problem is uncontrolled scope. A written, mu
 #### 0.5 — Triage issues and pull requests
 
 - **Objective:** Align open work with the new scope.
-- **What to do:** Apply the disposition appendix in Section 13; close removed-feature work; redirect valid work to roadmap tasks; identify one canonical PR per cluster. The item-level record for every open issue and PR is [`docs/ISSUE_PR_DISPOSITION.md`](./docs/ISSUE_PR_DISPOSITION.md).
+- **What to do:** Apply the disposition appendix in Section 13; close removed-feature work; redirect valid work to roadmap tasks; identify one canonical PR per cluster. The item-level record for every open issue and PR is [`docs/ISSUE_PR_DISPOSITION.md`](./ISSUE_PR_DISPOSITION.md).
 - **Why it matters:** 91 open issues and 221 open PRs (verified 2026-11-15) create a false impression of an active, contradictory roadmap.
 - **Technical considerations:** Do not merge old PRs blindly. Many touch code that will be deleted or rewritten.
-- **Acceptance criteria:** Every open item is retained, redirected, or closed; no duplicate canonical PR remains; labels reflect the new scope. Applied on 2026-11-15 — see [`docs/ISSUE_PR_DISPOSITION.md`](./docs/ISSUE_PR_DISPOSITION.md).
+- **Acceptance criteria:** Every open item is retained, redirected, or closed; no duplicate canonical PR remains; labels reflect the new scope. Applied on 2026-11-15 — see [`docs/ISSUE_PR_DISPOSITION.md`](./ISSUE_PR_DISPOSITION.md).
 - **Dependencies:** 0.3.
 
 ### Phase exit gate
