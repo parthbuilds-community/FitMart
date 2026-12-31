@@ -1,8 +1,6 @@
-import fs from "node:fs";
 import express from "express";
 import mongoose from "mongoose";
 import request from "supertest";
-import { MongoMemoryServer } from "mongodb-memory-server";
 
 import quotesRouter from "../routes/quotes";
 import { CheckoutQuote } from "../models/CheckoutQuote";
@@ -11,6 +9,7 @@ import { createQuote, getPayableQuote, QuoteError } from "../services/quoteServi
 const Product = require("../models/Product");
 const Cart = require("../models/Cart");
 const UserProfile = require("../models/UserProfile");
+const { connectTestMongo } = require("./testMongo");
 
 jest.mock("../middleware/requireAuth", () => ({
   requireAuth: (
@@ -31,21 +30,14 @@ const app = express();
 app.use(express.json());
 app.use("/api/quotes", quotesRouter);
 
-let mongoServer: MongoMemoryServer;
+let disconnect: () => Promise<void>;
 
 beforeAll(async () => {
-  const windowsMongod = "C:\\Program Files\\MongoDB\\Server\\8.0\\bin\\mongod.exe";
-  if (process.platform === "win32" && fs.existsSync(windowsMongod)) {
-    process.env.MONGOMS_SYSTEM_BINARY = windowsMongod;
-  }
-
-  mongoServer = await MongoMemoryServer.create();
-  await mongoose.connect(mongoServer.getUri());
+  disconnect = await connectTestMongo("fitmart_test_quotes");
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
-  await mongoServer.stop();
+  await disconnect();
 });
 
 beforeEach(async () => {
