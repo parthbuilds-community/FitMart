@@ -21,7 +21,8 @@ The previous implementation read `ADMIN_UID`, `SUPER_ADMIN_UID`,
 - bypassable by a development email check.
 
 A custom claim is issued by Firebase, signed, verified by the Admin SDK, and can
-be revoked instantly.
+be revoked without a redeploy. Revocation is
+[not instant](#revocation-is-not-instant).
 
 ## Grant or revoke access
 
@@ -42,6 +43,25 @@ The script accepts either a Firebase UID or an email address.
 **The affected user must sign out and sign in again** before the claim appears
 in their ID token. The client reads the claim on each auth state change, so a
 page refresh is not enough.
+
+## Revocation is not instant
+
+The claim is stored inside the ID token. A token issued before `--revoke` keeps
+`admin: true` until it expires (typically 1 hour), and `requireAuth` does not
+check for revoked tokens, so the API accepts it until then.
+
+A forced refresh (`getIdToken(true)`) or signing out and in gives that client a
+new token without admin access. It does not invalidate an older copy of the
+token.
+
+## How a request flows
+
+1. `useAuth` reads `getIdTokenResult().claims.admin` for the signed-in user.
+2. `AdminRoute` uses that value to show the admin page or redirect. This is only
+   a UX guard.
+3. The API call sends the ID token as `Authorization: Bearer <token>`.
+4. `requireAuth` verifies the token, then `requireAdmin` requires
+   `admin === true`. This is the security boundary.
 
 ## How it is enforced
 
