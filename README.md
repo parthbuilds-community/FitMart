@@ -339,7 +339,7 @@ FitMart/
 
 > **Note:** Privacy Policy and Terms & Conditions pages are also included and linked from the app footer.
 
-### Admin Routes (guarded — admin UID only)
+### Admin Routes (guarded: `admin: true` custom claim)
 
 | Route | Page | Description |
 |---|---|---|
@@ -1139,7 +1139,7 @@ The admin panel is accessible only to accounts that hold the Firebase custom cla
 - **Razorpay** — Always verify payments server-side with HMAC. Never expose `RAZORPAY_KEY_SECRET` to the client.
 - **Firebase** — Only client-facing Firebase config keys go in the Vite `.env`. Never put service account credentials in the client `.env`.
 - **Demo payment** — A "Simulate Success" bypass button is available on the payment page for testing without a real Razorpay transaction. Remove or guard this in production.
-- **Admin UID** — The admin guard is purely UID-based. For production, consider role-based access control stored in your database.
+- **Admin claim** — Admin access is the Firebase custom claim `admin: true`. Revoking it does not affect ID tokens already issued; see [Admin Access](docs/ADMIN_ACCESS.md#revocation-is-not-instant).
 - **Gemini chatbot** — The chatbot falls back to curated static responses when `GEMINI_API_KEY` is unset or the API is unavailable, so the widget is never broken for end users.
 - **Email service** — The email service is fully optional. If SMTP variables are missing, emails are silently skipped and the rest of the purchase flow is unaffected.
 - **Workout data** — Workout notes and calendar events are stored in `localStorage`. They are device-local and not synced to the server.
