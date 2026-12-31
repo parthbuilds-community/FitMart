@@ -55,6 +55,8 @@ export default function PaymentPage() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const errorRef = useRef(null);
+  // Server total the customer has been shown when it differs from the cart's.
+  const confirmedTotal = useRef(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -97,43 +99,15 @@ export default function PaymentPage() {
     }, 0);
   };
 
-  const finishOrder = async (userId, paymentId) => {
-    try {
-      const headers = await getAuthHeaders();
-
-      await fetch(`${API}/api/payment/clear-cart`, {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: JSON.stringify({ userId }),
-      });
-    } catch (err) {
-      console.error("clear-cart failed:", err);
-    }
-
-    if (discountApplied) {
-      try {
-        const headers = await getAuthHeaders();
-
-        await fetch(`${API}/api/user/use-discount`, {
-          method: "POST",
-          headers,
-          credentials: "include",
-          body: JSON.stringify({ userId }),
-        });
-      } catch (err) {
-        console.error("use-discount error:", err);
-      }
-    }
-
+  const finishOrder = async (paymentId, paidTotal) => {
     navigate("/payment-confirmation", {
       state: {
         items,
-        total,
-        subtotal,
-        discountAmt,
-        discountPercent,
-        discountApplied,
+        total: paidTotal,
+        subtotal: paidTotal,
+        discountAmt: 0,
+        discountPercent: 0,
+        discountApplied: false,
         paymentId,
         address,
       },
@@ -158,7 +132,10 @@ export default function PaymentPage() {
       return;
     }
 
-    const userId = user.uid;
+    if (!address?.id) {
+      showError("Select a shipping address at checkout.");
+      return;
+    }
 
     setPaying(true);
     setError(null);
@@ -166,15 +143,37 @@ export default function PaymentPage() {
     try {
       const headers = await getAuthHeaders();
 
-      const orderRes = await fetch(`${API}/api/payment/create-order`, {
+      // The server prices the cart; the client never sends an amount.
+      const quoteRes = await fetch(`${API}/api/quotes`, {
         method: "POST",
         headers,
         credentials: "include",
         body: JSON.stringify({
-          amount: total,
-          currency: "INR",
-          userId,
+          addressId: address.id,
+          idempotencyKey: crypto.randomUUID(),
         }),
+      });
+
+      if (!quoteRes.ok) {
+        const e = await quoteRes.json().catch(() => ({}));
+        throw new Error(e.error?.message || e.error || "Could not price your cart");
+      }
+
+      const { data: quote } = await quoteRes.json();
+      const quotedTotal = quote.totalMinor / 100;
+
+      if (quotedTotal !== total && confirmedTotal.current !== quotedTotal) {
+        confirmedTotal.current = quotedTotal;
+        throw new Error(
+          `The amount payable is ${fmt(quotedTotal)}. Discounts are not applied. Press Pay again to continue.`
+        );
+      }
+
+      const orderRes = await fetch(`${API}/api/payment/create-order`, {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({ quoteId: quote.id }),
       });
 
       if (!orderRes.ok) {
@@ -211,10 +210,7 @@ export default function PaymentPage() {
                 method: "POST",
                 headers,
                 credentials: "include",
-                body: JSON.stringify({
-                  ...response,
-                  userId,
-                }),
+                body: JSON.stringify(response),
               }
             );
 
@@ -223,7 +219,7 @@ export default function PaymentPage() {
               throw new Error(e.error || "Payment verification failed");
             }
 
-            await finishOrder(userId, response.razorpay_payment_id);
+            await finishOrder(response.razorpay_payment_id, quotedTotal);
           } catch (err) {
             showError(err.message);
             setPaying(false);

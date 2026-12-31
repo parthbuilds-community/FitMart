@@ -195,7 +195,9 @@ export async function createQuote(
     }
 
     if (product.stock != null) {
-      const available = Math.max(0, Number(product.stock) - Number(product.reserved ?? 0));
+      // `reserved` already counts this cart's own units, so add them back.
+      const reservedByOthers = Math.max(0, Number(product.reserved ?? 0) - quantity);
+      const available = Math.max(0, Number(product.stock) - reservedByOthers);
       if (quantity > available) {
         throw new QuoteError(
           "INSUFFICIENT_STOCK",
