@@ -12,6 +12,7 @@ const fitnessCenterSchema = new mongoose.Schema(
     rating: { type: Number, min: 0, max: 5, default: 4.0 },
     imageUrl: { type: String },
     contact: { type: String },
+    website: { type: String, trim: true },
     isOpen: { type: Boolean, default: true },
   },
   { timestamps: true }
